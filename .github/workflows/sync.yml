@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 env:
-  SOURCE_BASE: https://github.com/freebuisness
+  SOURCE_BASE: https://github.com/freebuisness  # content cloned from here; URLs inside are rewritten to Gdata below
 
 jobs:
   sync:
@@ -67,6 +67,33 @@ jobs:
           PYEOF
             CHANGED="$CHANGED $t"
           done
+
+          python3 - <<'PYEOF2'
+          import json,os,re
+          r=json.load(open('redir.json'))
+          sub=lambda repo: '' if repo=='assets' else (r.get(repo) or '/').strip('/')+'/' if r.get(repo) else ''
+          bases=[
+            (r'(?:https?:)?//cdn\.jsdelivr\.net/gh/freebuisness/(assets|html|covers)(?:@[\w.-]+)?/', 'https://cdn.jsdelivr.net/gh/TomIll6/gdata@main/'),
+            (r'https?://raw\.githubusercontent\.com/freebuisness/(assets|html|covers)/(?:refs/heads/)?[\w.-]+/', 'https://raw.githubusercontent.com/TomIll6/gdata/main/'),
+            (r'https?://freebuisness\.github\.io/(assets|html|covers)/', 'https://tomill6.github.io/gdata/'),
+            (r'https?://github\.com/freebuisness/(assets|html|covers)/(?:(?:blob|raw|tree)/[\w.-]+/)?', 'https://github.com/TomIll6/gdata/blob/main/'),
+          ]
+          pats=[(re.compile(a,re.I),b) for a,b in bases]
+          ext=('.html','.htm','.js','.mjs','.css','.json','.txt','.svg','.xml','.md')
+          n=0
+          for root,_,fs in os.walk('distributed'):
+            for f in fs:
+              if not f.lower().endswith(ext): continue
+              fp=os.path.join(root,f)
+              try: t=open(fp,encoding='utf-8').read()
+              except Exception: continue
+              if 'freebuisness' not in t.lower(): continue
+              o=t
+              for rx,b in pats:
+                t=rx.sub(lambda m: b+sub(m.group(1)), t)
+              if t!=o: open(fp,'w',encoding='utf-8').write(t); n+=1
+          print('rewrote',n,'files to Gdata paths')
+          PYEOF2
 
           git add -A
           if git diff --cached --quiet; then echo "Nothing to commit."; else
